@@ -21,7 +21,7 @@ function countHeld(items: readonly Equipment[], userId: string): number {
 
 /** คืนเฉพาะอุปกรณ์ที่ status เป็น "available" */
 export function listAvailable(items: readonly Equipment[]): Equipment[] {
-  return todo("CP2 listAvailable", items);
+  return items.filter((item) => item.status === "available");
 }
 
 /**
@@ -31,8 +31,22 @@ export function listAvailable(items: readonly Equipment[]): Equipment[] {
  * 3. userId ถือไว้ไม่ถึง MAX_BORROW ชิ้น (ใช้ countHeld)
  * ไม่ผ่านข้อไหนให้ return false (ไม่ต้อง throw)
  */
-export function canBorrow(items: readonly Equipment[], id: number, userId: string): boolean {
-  return todo("CP2 canBorrow", items, id, userId, countHeld);
+export function canBorrow(
+  items: readonly Equipment[],
+  id: number,
+  userId: string,
+): boolean {
+  const target = items.find((item) => item.id === id);
+  if (target === undefined) {
+    return false;
+  }
+  if (target.status !== "available") {
+    return false;
+  }
+  if (countHeld(items, userId) >= MAX_BORROW) {
+    return false;
+  }
+  return true;
 }
 
 // ---------- CP3 ----------
@@ -41,16 +55,43 @@ export function canBorrow(items: readonly Equipment[], id: number, userId: strin
  * คืน array ใหม่ที่ชิ้น id นี้เป็น "borrowed" และ borrowedBy = userId
  * ถ้า canBorrow เป็น false ให้ throw
  */
-export function borrowItem(items: readonly Equipment[], id: number, userId: string): Equipment[] {
-  return todo("CP3 borrowItem", items, id, userId);
+export function borrowItem(
+  items: readonly Equipment[],
+  id: number,
+  userId: string,
+): Equipment[] {
+  if (!canBorrow(items, id, userId)) {
+    throw new Error("ไม่สามารถยืมอุปกรณ์นี้ได้");
+  }
+  return items.map((item) =>
+    item.id === id
+      ? { ...item, status: "borrowed", borrowedBy: userId }
+      : item,
+  );
 }
 
 /**
  * คืน array ใหม่ที่ชิ้น id นี้กลับเป็น "available" และไม่มี borrowedBy
  * ถ้าไม่มี id นี้ หรือชิ้นนั้นไม่ได้ถูกยืมอยู่ ให้ throw
  */
-export function returnItem(items: readonly Equipment[], id: number): Equipment[] {
-  return todo("CP3 returnItem", items, id);
+export function returnItem(
+  items: readonly Equipment[],
+  id: number,
+): Equipment[] {
+  const target = items.find((item) => item.id === id);
+  if (target === undefined || target.status !== "borrowed") {
+    throw new Error("ไม่สามารถคืนอุปกรณ์นี้ได้");
+  }
+  return items.map((item) => {
+    if (item.id !== id) {
+      return item;
+    }
+    const { borrowedBy: _, ...rest } = item;
+    return {
+      ...rest,
+      status: "available",
+    };
+  });
 }
 
 // ---------- CP4 ----------
@@ -61,17 +102,29 @@ export function returnItem(items: readonly Equipment[], id: number): Equipment[]
  * - id = id ที่มากที่สุดในรายการ + 1 (รายการว่างได้ id 1)
  *   ระวัง: items.length + 1 ได้ id ซ้ำ หลังลบรายการกลางออก
  */
-export function addItem(items: readonly Equipment[], name: string): Equipment[] {
-  return todo("CP4 addItem", items, name);
+export function addItem(
+  items: readonly Equipment[],
+  name: string,
+): Equipment[] {
+  const trimmedName = name.trim();
+  if (trimmedName.length === 0) {
+    throw new Error("ชื่ออุปกรณ์ห้ามว่าง");
+  }
+  const maxId = items.reduce(
+    (max, item) => (item.id > max ? item.id : max),
+    0,
+  );
+  const newItem: Equipment = {
+    id: maxId + 1,
+    name: trimmedName,
+    status: "available",
+  };
+  return [...items, newItem];
 }
-
 /** คืน array ใหม่ที่ไม่มีอุปกรณ์ id นี้ */
-export function removeItem(items: readonly Equipment[], id: number): Equipment[] {
-  return todo("CP4 removeItem", items, id);
-}
-
-// ตัวช่วยของ Starter Kit: ฟังก์ชันที่ยังไม่ได้เขียนจะ throw ข้อความนี้ให้เห็นในผลเทส
-// เขียนครบทุกฟังก์ชันแล้ว typecheck จะเตือนว่า 'todo' ไม่ได้ใช้ ให้ลบฟังก์ชันนี้ทิ้ง
-function todo(task: string, ..._unused: unknown[]): never {
-  throw new Error(`ยังไม่ได้เขียน ${task}`);
+export function removeItem(
+  items: readonly Equipment[],
+  id: number,
+): Equipment[] {
+  return items.filter((item) => item.id !== id);
 }
